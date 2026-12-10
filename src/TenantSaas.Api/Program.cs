@@ -1,12 +1,19 @@
+using TenantSaas.Api.Middleware;
 using TenantSaas.Api.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<ITenantRegistry, InMemoryTenantRegistry>();
 builder.Services.AddSingleton<IProjectStore, InMemoryProjectStore>();
+builder.Services.AddTenantRateLimiting();
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseApiSecurityHeaders();
+app.UseExceptionHandler();
 app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
@@ -21,12 +28,12 @@ api.MapGet("/projects/{id:guid}", (Guid id, HttpContext ctx, IProjectStore store
 api.MapPost("/projects", (CreateProject body, HttpContext ctx, IProjectStore store, ITenantRegistry registry) =>
 {
     if (string.IsNullOrWhiteSpace(body.Name) || body.Name.Length > 100)
-        return Results.BadRequest(new { error = "Name is required (max 100 chars)." });
+        return Results.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "Name is required (max 100 chars).");
 
     var tenantId = ctx.GetTenant().TenantId;
     var created = store.Add(tenantId, body.Name.Trim(), registry.Get(tenantId).Plan.MaxProjects);
     return created is null
-        ? Results.Json(new { error = "Plan project limit reached." }, statusCode: StatusCodes.Status402PaymentRequired)
+        ? Results.Problem(statusCode: StatusCodes.Status402PaymentRequired, detail: "Plan project limit reached.")
         : Results.Created($"/api/projects/{created.Id}", created);
 });
 

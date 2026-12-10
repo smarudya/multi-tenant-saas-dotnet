@@ -21,7 +21,7 @@ Scope: this lab's pooled (shared-process, shared-store) isolation model. Not a p
 | T5 | IDOR by guessing/obtaining a GUID | Lookup scoped by tenant | `Tenant_cannot_read_or_delete_other_tenants_item_by_id` | — |
 | T6 | Tenant override via query/body | Only header is trusted | `Body_or_query_tenant_override_is_ignored` | — |
 | T7 | Case-variant ids creating split/duplicate partitions | Canonicalized via registry; case-insensitive store | `Tenant_header_is_case_insensitive_...` | — |
-| T8 | Noisy neighbor / plan abuse | Per-tenant project cap | `Plan_limit_is_enforced_...` | No rate limiting, CPU or memory quotas |
+| T8 | Noisy neighbor / plan abuse | Per-tenant project cap; per-tenant fixed-window request limit sized by plan (Free 60/min, Pro 600/min), keyed on the canonical tenant id → `429` + `Retry-After` | `Plan_limit_is_enforced_...`, `TenantRateLimitTests` | In-process counters (single instance); no CPU/memory quotas; without authentication a caller can spend another tenant's budget by claiming its id |
 
 ## Explicit non-goals / known gaps
 
@@ -37,6 +37,6 @@ Scope: this lab's pooled (shared-process, shared-store) isolation model. Not a p
 
 1. Authenticate; derive tenant from token; reject header/token mismatch.
 2. Enforce isolation at the data layer (RLS or separate schemas/DBs), not only in app code.
-3. Tenant-aware rate limiting and quotas.
-4. Include tenant id in every log/trace; never share cache keys across tenants.
+3. Tenant-aware rate limiting and quotas: move the in-process stub to a distributed limiter (Redis) or the gateway (APIM `rate-limit-by-key` on the token's `tid`).
+4. Include tenant id in every log/trace (correlation id is already in the log scope); never share cache keys across tenants.
 5. Automated cross-tenant tests for every new endpoint (extend `TenantIsolationTests`).

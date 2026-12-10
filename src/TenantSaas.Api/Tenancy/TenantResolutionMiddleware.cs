@@ -46,10 +46,14 @@ public sealed partial class TenantResolutionMiddleware(RequestDelegate next)
         await next(context);
     }
 
-    private static Task Reject(HttpContext context, int status, string detail)
+    private static async Task Reject(HttpContext context, int status, string detail)
     {
         context.Response.StatusCode = status;
-        return context.Response.WriteAsJsonAsync(new { error = detail });
+        await context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = context,
+            ProblemDetails = { Status = status, Title = "Tenant resolution failed", Detail = detail }
+        });
     }
 }
 
